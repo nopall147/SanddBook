@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-// Import Facades dan Models
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -74,6 +73,7 @@ class AdminController extends Controller
             'password' => Hash::make($request->password),
             'role' => 'manager',
             'hotel_id' => $request->hotel_id, 
+            'is_verified' => 1
         ]);
 
         return back()->with('success', 'Akun Manager berhasil didaftarkan!');
@@ -88,33 +88,87 @@ class AdminController extends Controller
 
     // --- MANAJEMEN OPERASIONAL (MANAGER ONLY) ---
 
+/**
+ * Menampilkan daftar Tipe Kamar
+ */
+public function rooms() {
+    $user = Auth::user();
+    if ($user->role !== 'manager') return abort(403);
+
+    // 1. Ambil data tipe kamar milik hotel manager
+    $rooms = RoomType::with(['category', 'hotel'])
+        ->where('hotel_id', $user->hotel_id)
+        ->latest()
+        ->get();
+
+    // 2. AMBIL DATA HOTEL (Ini yang tadi hilang)
+    // Manager hanya boleh melihat hotel miliknya sendiri
+    $hotels = Hotel::where('id', $user->hotel_id)->get(); 
+
+    // 3. AMBIL DATA KATEGORI (Ini juga dibutuhkan untuk dropdown)
+    $categories = Category::all(); 
+    
+    // Kirim semua variabel ke view
+    return view('admin.rooms_create', compact('rooms', 'categories', 'hotels'));
+}
+
     /**
-     * Menampilkan daftar Tipe Kamar (Room Types)
+     * Menampilkan FORM untuk Tambah Tipe Kamar Baru
+     * Ini fungsi yang sebelumnya hilang dan bikin link macet
      */
-    public function rooms() {
+    public function createRoom() {
         $user = Auth::user();
         if ($user->role !== 'manager') return abort(403);
 
-        $rooms = RoomType::with(['category', 'hotel'])
-            ->where('hotel_id', $user->hotel_id)
-            ->latest()
-            ->get();
-
         $categories = Category::all(); 
-        $hotels = Hotel::all(); 
+        $hotels = Hotel::where('id', $user->hotel_id)->get(); 
         
-        return view('admin.rooms_create', compact('rooms', 'categories', 'hotels'));
+        return view('admin.create_room_form', compact('categories', 'hotels'));
     }
 
     /**
-     * Menampilkan daftar Unit Kamar (Specific Rooms/Numbers)
-     * PERBAIKAN: Mengarahkan ke view 'admin.rooms' agar sesuai rute /manager/units
+     * Menyimpan Tipe Kamar Baru
+     */
+    public function storeRoom(Request $request) {
+        $user = Auth::user();
+        if ($user->role !== 'manager') return abort(403);
+
+        $validated = $request->validate([
+            'hotel_id' => 'required|exists:hotels,id',
+            'category_id' => 'required|exists:categories,id',
+            'property_name' => 'required|string|max:255',
+            'price' => 'required|numeric',
+            'price_breakfast' => 'required|numeric',
+            'location' => 'required|string',
+            'description' => 'required|string',
+            'capacity' => 'required|integer',
+            'image' => 'required|image|mimes:jpeg,png,jpg|max:2048'
+        ]);
+
+        if ($request->hasFile('image')) {
+            $validated['image'] = $request->file('image')->store('rooms', 'public');
+        }
+
+        RoomType::create($validated);
+
+        // Redirect kembali ke halaman DAFTAR (Tabel)
+        return redirect()->route('admin.rooms')->with('success', 'Tipe kamar berhasil ditambahkan!');
+    }
+
+    public function destroyRoomType($id) {
+        $user = Auth::user();
+        $roomType = RoomType::where('id', $id)->where('hotel_id', $user->hotel_id)->firstOrFail();
+        $roomType->delete();
+        return back()->with('success', 'Tipe kamar berhasil dihapus!');
+    }
+
+    /**
+     * Menampilkan DAFTAR Unit Kamar (Nomor Kamar)
      */
     public function manageRooms() {
         $user = Auth::user();
         if ($user->role !== 'manager') return abort(403);
 
-        // Load relasi roomType DAN hotel di dalamnya agar tidak muncul "N/A"
         $rooms = Room::with(['roomType.hotel'])
             ->whereHas('roomType', function($q) use ($user) {
                 $q->where('hotel_id', $user->hotel_id);
@@ -124,7 +178,6 @@ class AdminController extends Controller
 
         $roomTypes = RoomType::where('hotel_id', $user->hotel_id)->get(); 
         
-        // Pastikan view ini adalah file yang berisi tabel nomor kamar
         return view('admin.rooms', compact('rooms', 'roomTypes'));
     }
 
@@ -142,11 +195,7 @@ class AdminController extends Controller
             'status'       => 'required|in:available,booked,maintenance',
         ]);
 
-        Room::create([
-            'room_type_id' => $request->room_type_id,
-            'room_number'  => $request->room_number,
-            'status'       => $request->status,
-        ]);
+        Room::create($request->only(['room_type_id', 'room_number', 'status']));
 
         return back()->with('success', 'Unit kamar berhasil ditambahkan!');
     }
@@ -165,31 +214,27 @@ class AdminController extends Controller
     // --- MANAJEMEN RESTORAN ---
 
     public function restaurant() {
-    $user = Auth::user();
-    if ($user->role !== 'manager') return abort(403);
+        $user = Auth::user();
+        if ($user->role !== 'manager') return abort(403);
 
-    // Ambil data menu milik hotel manager tersebut
-    $menus = RestaurantMenu::where('hotel_id', $user->hotel_id)->get();
-    
-    // AMBIL DATA HOTEL: Baris ini yang menyebabkan error jika terlewat
-    $hotels = Hotel::all(); 
-    
-    // Kirimkan variabel $hotels ke view
-    return view('admin.restaurant', compact('menus', 'hotels'));
-}
+        $menus = RestaurantMenu::where('hotel_id', $user->hotel_id)->get();
+        $hotels = Hotel::where('id', $user->hotel_id)->get(); 
+        
+        return view('admin.restaurant', compact('menus', 'hotels'));
+    }
 
     public function storeMenu(Request $request) {
         $user = Auth::user();
         if ($user->role !== 'manager') return abort(403);
         
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
             'price' => 'required|numeric',
             'description' => 'required|string',
             'foto_url' => 'required|image|mimes:jpeg,png,jpg|max:2048'
         ]);
 
-        $data = $request->except(['_token', 'foto_url']); 
+        $data = $validated;
         $data['hotel_id'] = $user->hotel_id;
 
         if ($request->hasFile('foto_url')) {
@@ -209,9 +254,11 @@ class AdminController extends Controller
     }
 
     public function viewOrders() {
-        if (Auth::user()->role !== 'manager') return abort(403);
+        $user = Auth::user();
+        if ($user->role !== 'manager') return abort(403);
         
-        $orders = RestaurantOrder::where('hotel_id', Auth::user()->hotel_id)
+        $orders = RestaurantOrder::with(['guest', 'hotel'])
+            ->where('hotel_id', $user->hotel_id)
             ->latest()
             ->get();
 

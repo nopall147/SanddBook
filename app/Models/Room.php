@@ -15,8 +15,14 @@ class Room extends Model
         'status',
     ];
 
-public function roomType()
-{
-    return $this->belongsTo(RoomType::class, 'room_type_id');
-}
+    /**
+     * Relasi ke RoomType
+     * Pastikan nama kolom di database adalah 'room_type_id'
+     */
+    public function roomType()
+    {
+        return $this->belongsTo(RoomType::class, 'room_type_id')->withDefault([
+            'property_name' => 'Tipe Tidak Ditemukan'
+        ]);
+    }
 }

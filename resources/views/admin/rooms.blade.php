@@ -9,13 +9,13 @@
         </div>
         
         <div class="flex gap-4">
-            {{-- AKSES KHUSUS MANAGER --}}
             @if(auth()->user()->role == 'manager')
                 <a href="{{ route('admin.rooms') }}" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-6 py-4 rounded-2xl font-bold transition active:scale-95 flex items-center gap-3">
                     <i class="fa-solid fa-hotel"></i> Daftar Tipe
                 </a>
 
-                <button onclick="openModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-2xl font-bold transition shadow-xl shadow-blue-600/20 active:scale-95 flex items-center gap-3">
+                {{-- Tombol ini sekarang memanggil ID yang benar --}}
+                <button type="button" onclick="openModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-2xl font-bold transition shadow-xl shadow-blue-600/20 active:scale-95 flex items-center gap-3 border-none cursor-pointer">
                     <i class="fa-solid fa-plus text-lg"></i> Tambah Unit
                 </button>
             @else
@@ -26,7 +26,6 @@
         </div>
     </div>
 
-    {{-- ALERT SUKSES --}}
     @if(session('success'))
         <div class="bg-emerald-100 text-emerald-700 p-5 rounded-[1.5rem] mb-6 font-bold border border-emerald-200 flex items-center gap-3 animate-fade-in">
             <i class="fa-solid fa-circle-check text-xl"></i>
@@ -34,7 +33,6 @@
         </div>
     @endif
 
-    {{-- TABEL DATA --}}
     <div class="bg-white rounded-[2.5rem] shadow-sm border border-slate-100 overflow-hidden">
         <table class="w-full text-left border-collapse">
             <thead>
@@ -53,7 +51,8 @@
                         <div class="flex items-center gap-3">
                             <div class="w-2 h-8 bg-blue-600 rounded-full"></div>
                             <span class="text-sm font-black text-slate-800 uppercase tracking-tighter">
-                                {{ $unit->roomType->hotel->name ?? 'Hotel Tidak Terdaftar' }}
+                                {{-- Gunakan property_name jika di tabel hotel kolomnya itu --}}
+                                {{ $unit->roomType->hotel->property_name ?? 'Hotel Tidak Terdaftar' }}
                             </span>
                         </div>
                     </td>
@@ -84,7 +83,7 @@
                         @if(auth()->user()->role == 'manager')
                             <form action="{{ route('admin.rooms.destroy', $unit->id) }}" method="POST" onsubmit="return confirm('Hapus unit kamar ini?')">
                                 @csrf @method('DELETE')
-                                <button type="submit" class="w-12 h-12 flex items-center justify-center rounded-2xl bg-slate-50 text-slate-400 group-hover:bg-red-50 group-hover:text-red-500 transition-all border border-transparent group-hover:border-red-100">
+                                <button type="submit" class="w-12 h-12 flex items-center justify-center rounded-2xl bg-slate-50 text-slate-400 group-hover:bg-red-50 group-hover:text-red-500 transition-all border border-transparent group-hover:border-red-100 cursor-pointer">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </button>
                             </form>
@@ -104,11 +103,12 @@
     </div>
 </div>
 
-{{-- 
-    PENTING: Memanggil Modal dari file terpisah. 
-    Diletakkan di luar kontainer utama untuk menghindari Form Nesting.
---}}
+{{-- MODAL AREA --}}
 @if(auth()->user()->role == 'manager')
+    {{-- 
+         Pastikan di dalam file add_unit.blade.php, 
+         elemen pembungkus utamanya memiliki id="modalTambah" 
+    --}}
     @include('admin.add_unit')
 @endif
 
@@ -125,13 +125,25 @@
         if(m) {
             m.classList.remove('hidden');
             m.classList.add('flex');
+            // Tambahkan animasi jika perlu
+            const content = m.querySelector('.bg-white');
+            if(content) content.classList.add('animate-scale-up');
         }
     }
+    
     function closeModal() {
         const m = document.getElementById('modalTambah');
         if(m) {
             m.classList.add('hidden');
             m.classList.remove('flex');
+        }
+    }
+
+    // Menutup modal jika klik di luar area modal (overlay)
+    window.onclick = function(event) {
+        const m = document.getElementById('modalTambah');
+        if (event.target == m) {
+            closeModal();
         }
     }
 </script>
